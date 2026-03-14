@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}Dashboard – Inventory Manager{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Dashboard</h1>
+    <p class="page-subtitle">Overview of your inventory at a glance</p>
+  </div>
+  <a href="{{ url_for('stock_movements') }}" class="btn btn-primary">
+    <span>🔄</span> <span class="btn-text">Record Movement</span>
+  </a>
+</div>
+
+<!-- ── Stat Cards ──────────────────────────────── -->
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-icon blue">📦</div>
+    <div>
+      <div class="stat-value">{{ stats.get('total_products', 0) }}</div>
+      <div class="stat-label">Total Products</div>
+    </div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-icon red">⚠️</div>
+    <div>
+      <div class="stat-value">{{ stats.get('low_stock_count', 0) }}</div>
+      <div class="stat-label">Low / Out of Stock</div>
+    </div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-icon green">💰</div>
+    <div>
+      <div class="stat-value">{{ stats.get('total_value', 0) | currency }}</div>
+      <div class="stat-label">Inventory Value</div>
+    </div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-icon amber">🔄</div>
+    <div>
+      <div class="stat-value">{{ stats.get('today_movements', 0) }}</div>
+      <div class="stat-label">Today's Movements</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Bottom two-column section ─────────────── -->
+<div class="grid-2">
+
+  <!-- Low Stock Alerts -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">⚠️ Low Stock Alerts</span>
+      <a href="{{ url_for('products') }}?stock=low" class="btn btn-sm btn-secondary">View All</a>
+    </div>
+
+    {% if low_stock %}
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>SKU</th>
+              <th>Stock</th>
+              <th>Min</th>
+              <th>Shortage</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in low_stock %}
+            <tr>
+              <td>
+                <div class="font-medium">{{ p.name }}</div>
+                {% if p.category %}<div class="text-xs text-muted">{{ p.category }}</div>{% endif %}
+              </td>
+              <td><span class="badge badge-secondary">{{ p.sku }}</span></td>
+              <td>
+                {% if p.stock_quantity == 0 %}
+                  <span class="badge badge-danger">Out of Stock</span>
+                {% else %}
+                  <span class="badge badge-warning">{{ p.stock_quantity }}</span>
+                {% endif %}
+              </td>
+              <td class="text-muted">{{ p.min_stock_level }}</td>
+              <td class="text-danger font-medium">-{{ p.shortage }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <div class="empty-state-icon">✅</div>
+        <p>All products have sufficient stock!</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Recent Movements -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">🔄 Recent Movements</span>
+      <a href="{{ url_for('stock_movements') }}" class="btn btn-sm btn-secondary">View All</a>
+    </div>
+
+    {% if recent_movements %}
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Type</th>
+              <th>Qty</th>
+              <th>When</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in recent_movements %}
+            <tr>
+              <td>
+                <div class="font-medium">{{ m.product_name }}</div>
+                <div class="text-xs text-muted">{{ m.sku }}</div>
+              </td>
+              <td>
+                <span class="badge badge-{{ 'in' if m.movement_type == 'IN' else 'out' }}">
+                  {{ '↑ IN' if m.movement_type == 'IN' else '↓ OUT' }}
+                </span>
+              </td>
+              <td class="font-medium">{{ m.quantity }}</td>
+              <td class="text-xs text-muted">
+                {{ m.created_at.strftime('%b %d, %H:%M') if m.created_at else '—' }}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <div class="empty-state-icon">📋</div>
+        <p>No movements recorded yet.</p>
+      </div>
+    {% endif %}
+  </div>
+
+</div>
+{% endblock %}

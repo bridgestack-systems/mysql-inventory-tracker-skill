@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+{% block title %}Products – Inventory Manager{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Products</h1>
+    <p class="page-subtitle">{{ products | length }} product(s) shown</p>
+  </div>
+  <button class="btn btn-primary" onclick="openModal('addModal')">
+    <span>➕</span> <span class="btn-text">Add Product</span>
+  </button>
+</div>
+
+<!-- ── Filters ──────────────────────────────── -->
+<form method="get" action="{{ url_for('products') }}">
+  <div class="filters-bar">
+    <input type="text" name="search" value="{{ search }}"
+           class="form-control search-input"
+           placeholder="Search by name or SKU…">
+
+    <select name="category" class="form-control">
+      <option value="">All Categories</option>
+      {% for cat in categories %}
+        <option value="{{ cat.id }}" {% if category_filter == cat.id | string %}selected{% endif %}>
+          {{ cat.name }}
+        </option>
+      {% endfor %}
+    </select>
+
+    <select name="stock" class="form-control">
+      <option value="">All Stock Status</option>
+      <option value="ok"  {% if stock_filter == 'ok'  %}selected{% endif %}>In Stock</option>
+      <option value="low" {% if stock_filter == 'low' %}selected{% endif %}>Low Stock</option>
+      <option value="out" {% if stock_filter == 'out' %}selected{% endif %}>Out of Stock</option>
+    </select>
+
+    <button type="submit" class="btn btn-secondary">🔍 Filter</button>
+    {% if search or category_filter or stock_filter %}
+      <a href="{{ url_for('products') }}" class="btn btn-ghost">✕ Clear</a>
+    {% endif %}
+  </div>
+</form>
+
+<!-- ── Products table ──────────────────────── -->
+<div class="card">
+  <div class="table-container">
+    <table>
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th>SKU</th>
+          <th>Category</th>
+          <th>Price</th>
+          <th>Stock</th>
+          <th>Min Stock</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in products %}
+        {% set status = 'out' if p.stock_quantity == 0 else ('low' if p.stock_quantity <= p.min_stock_level else 'ok') %}
+        <tr>
+          <td>
+            <div class="font-medium">{{ p.name }}</div>
+            <div class="text-xs text-muted">Added {{ p.created_at.strftime('%b %d, %Y') if p.created_at else '' }}</div>
+          </td>
+          <td><span class="badge badge-secondary">{{ p.sku }}</span></td>
+          <td>{{ p.category_name or '—' }}</td>
+          <td class="font-medium">{{ p.price | currency }}</td>
+          <td>
+            {% set pct = [(p.stock_quantity / (p.min_stock_level * 2) * 100) | int, 100] | min if p.min_stock_level > 0 else 100 %}
+            <div class="stock-indicator">
+              <span class="font-medium">{{ p.stock_quantity }}</span>
+              <div class="stock-bar">
+                <div class="stock-fill {{ status }}" style="width: {{ pct }}%"></div>
+              </div>
+            </div>
+          </td>
+          <td class="text-muted">{{ p.min_stock_level }}</td>
+          <td>
+            {% if status == 'out' %}
+              <span class="badge badge-danger">Out of Stock</span>
+            {% elif status == 'low' %}
+              <span class="badge badge-warning">Low Stock</span>
+            {% else %}
+              <span class="badge badge-success">In Stock</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="action-btns">
+              <button class="btn btn-sm btn-secondary"
+                onclick="openEditModal(
+                  {{ p.id }},
+                  '{{ p.name | replace("'", "\\'") }}',
+                  '{{ p.sku }}',
+                  '{{ p.category_id or '' }}',
+                  {{ p.price }},
+                  {{ p.min_stock_level }}
+                )">✏️ Edit</button>
+
+              <form method="post" action="{{ url_for('delete_product', product_id=p.id) }}"
+                    id="deleteForm{{ p.id }}" style="display:inline">
+                <button type="button" class="btn btn-sm btn-danger"
+                  onclick="confirmDelete({{ p.id }}, '{{ p.name | replace("'", "\\'") }}')">
+                  🗑️
+                </button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr class="empty-table-row">
+          <td colspan="8">
+            <div class="empty-state">
+              <div class="empty-state-icon">📦</div>
+              <p>No products found. <a href="{{ url_for('products') }}" style="color:var(--primary)">Clear filters</a> or add a product.</p>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     ADD PRODUCT MODAL
+════════════════════════════════════════════ -->
+<div id="addModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="addModalTitle">➕ Add New Product</span>
+      <button class="modal-close" onclick="closeModal('addModal')" aria-label="Close">✕</button>
+    </div>
+    <form method="post" action="{{ url_for('add_product') }}" novalidate>
+      <div class="modal-body">
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="add-name">Name <span class="required">*</span></label>
+            <input type="text" id="add-name" name="name" class="form-control"
+                   placeholder="e.g. USB-C Cable 2m" required maxlength="200">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="add-sku">SKU <span class="required">*</span></label>
+            <input type="text" id="add-sku" name="sku" class="form-control"
+                   placeholder="e.g. ELEC-001" required maxlength="100">
+            <div class="form-text">Must be unique. Auto-uppercased.</div>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="add-category">Category</label>
+            <select id="add-category" name="category_id" class="form-control">
+              <option value="">— No Category —</option>
+              {% for cat in categories %}
+                <option value="{{ cat.id }}">{{ cat.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="add-price">Price ($) <span class="required">*</span></label>
+            <input type="number" id="add-price" name="price" class="form-control"
+                   placeholder="0.00" step="0.01" min="0" required>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="add-stock">Initial Stock Qty <span class="required">*</span></label>
+            <input type="number" id="add-stock" name="stock_quantity" class="form-control"
+                   placeholder="0" min="0" value="0" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="add-min-stock">Min Stock Level <span class="required">*</span></label>
+            <input type="number" id="add-min-stock" name="min_stock_level" class="form-control"
+                   placeholder="10" min="0" value="10" required>
+            <div class="form-text">Alert triggers when stock falls to or below this.</div>
+          </div>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('addModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">➕ Add Product</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     EDIT PRODUCT MODAL
+════════════════════════════════════════════ -->
+<div id="editModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="editModalTitle">✏️ Edit Product</span>
+      <button class="modal-close" onclick="closeModal('editModal')" aria-label="Close">✕</button>
+    </div>
+    <form method="post" id="editForm" action="" novalidate>
+      <div class="modal-body">
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="edit-name">Name <span class="required">*</span></label>
+            <input type="text" id="edit-name" name="name" class="form-control" required maxlength="200">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="edit-sku">SKU <span class="required">*</span></label>
+            <input type="text" id="edit-sku" name="sku" class="form-control" required maxlength="100">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="edit-category">Category</label>
+            <select id="edit-category" name="category_id" class="form-control">
+              <option value="">— No Category —</option>
+              {% for cat in categories %}
+                <option value="{{ cat.id }}">{{ cat.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="edit-price">Price ($) <span class="required">*</span></label>
+            <input type="number" id="edit-price" name="price" class="form-control"
+                   step="0.01" min="0" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="edit-min-stock">Min Stock Level <span class="required">*</span></label>
+          <input type="number" id="edit-min-stock" name="min_stock_level" class="form-control"
+                 min="0" required>
+          <div class="form-text">To adjust stock quantity, use the Stock Movements page.</div>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('editModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">💾 Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openModal(id) {
+  document.getElementById(id).classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+function openEditModal(id, name, sku, categoryId, price, minStock) {
+  document.getElementById('edit-name').value      = name;
+  document.getElementById('edit-sku').value       = sku;
+  document.getElementById('edit-category').value  = categoryId;
+  document.getElementById('edit-price').value     = price;
+  document.getElementById('edit-min-stock').value = minStock;
+  document.getElementById('editForm').action      = '/products/edit/' + id;
+  openModal('editModal');
+}
+
+function confirmDelete(id, name) {
+  if (confirm('Delete "' + name + '"?\n\nAll stock movements for this product will also be deleted. This cannot be undone.')) {
+    document.getElementById('deleteForm' + id).submit();
+  }
+}
+
+// Close modal when clicking overlay background
+document.querySelectorAll('.modal-overlay').forEach(function(overlay) {
+  overlay.addEventListener('click', function(e) {
+    if (e.target === this) closeModal(this.id);
+  });
+});
+
+// Close modal on Escape key
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.modal-overlay.open').forEach(function(m) {
+      closeModal(m.id);
+    });
+  }
+});
+</script>
+{% endblock %}

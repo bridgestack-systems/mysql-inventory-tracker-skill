@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% block title %}Stock Movements – Inventory Manager{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Stock Movements</h1>
+    <p class="page-subtitle">Record incoming &amp; outgoing inventory, view movement history</p>
+  </div>
+</div>
+
+<div class="grid-2" style="align-items: start;">
+
+  <!-- ── Add Movement Form ──────────────────── -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">➕ Record New Movement</span>
+    </div>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('add_stock_movement') }}" novalidate>
+
+        <div class="form-group">
+          <label class="form-label" for="product-select">
+            Product <span class="required" style="color:var(--danger)">*</span>
+          </label>
+          <select id="product-select" name="product_id" class="form-control" required>
+            <option value="">— Select a product —</option>
+            {% for p in products %}
+              <option value="{{ p.id }}">
+                {{ p.name }} ({{ p.sku }}) — {{ p.stock_quantity }} in stock
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Movement Type <span class="required" style="color:var(--danger)">*</span></label>
+          <div class="flex gap-2 mt-1">
+            <label class="flex items-center gap-2" style="cursor:pointer; padding:10px 18px; border:1px solid var(--border); border-radius:6px; flex:1; background:#f8fafc;">
+              <input type="radio" name="movement_type" value="IN" required
+                     onchange="updateTypeStyle(this)">
+              <span style="color:var(--success); font-weight:600;">↑ IN</span>
+              <span class="text-sm text-muted">Receive / Restock</span>
+            </label>
+            <label class="flex items-center gap-2" style="cursor:pointer; padding:10px 18px; border:1px solid var(--border); border-radius:6px; flex:1; background:#f8fafc;">
+              <input type="radio" name="movement_type" value="OUT"
+                     onchange="updateTypeStyle(this)">
+              <span style="color:var(--danger); font-weight:600;">↓ OUT</span>
+              <span class="text-sm text-muted">Ship / Consume</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="move-quantity">
+            Quantity <span class="required" style="color:var(--danger)">*</span>
+          </label>
+          <input type="number" id="move-quantity" name="quantity" class="form-control"
+                 placeholder="0" min="1" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="move-reason">Reason / Notes</label>
+          <input type="text" id="move-reason" name="reason" class="form-control"
+                 placeholder="e.g. Supplier delivery, Sales order #1234"
+                 maxlength="255">
+          <div class="form-text">Optional — describe why the stock is moving.</div>
+        </div>
+
+        <button type="submit" class="btn btn-primary w-full" style="justify-content:center;">
+          💾 Record Movement
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ── Movement History ──────────────────── -->
+  <div>
+    <!-- Filters -->
+    <form method="get" action="{{ url_for('stock_movements') }}" style="margin-bottom:12px;">
+      <div class="filters-bar">
+        <select name="product" class="form-control">
+          <option value="">All Products</option>
+          {% for p in products %}
+            <option value="{{ p.id }}" {% if product_filter == p.id | string %}selected{% endif %}>
+              {{ p.name }} ({{ p.sku }})
+            </option>
+          {% endfor %}
+        </select>
+
+        <select name="type" class="form-control">
+          <option value="">All Types</option>
+          <option value="IN"  {% if type_filter == 'IN'  %}selected{% endif %}>↑ IN</option>
+          <option value="OUT" {% if type_filter == 'OUT' %}selected{% endif %}>↓ OUT</option>
+        </select>
+
+        <select name="limit" class="form-control">
+          {% for n in [50, 100, 200] %}
+            <option value="{{ n }}" {% if limit == n %}selected{% endif %}>Last {{ n }}</option>
+          {% endfor %}
+        </select>
+
+        <button type="submit" class="btn btn-secondary">🔍</button>
+        {% if product_filter or type_filter %}
+          <a href="{{ url_for('stock_movements') }}" class="btn btn-ghost">✕</a>
+        {% endif %}
+      </div>
+    </form>
+
+    <!-- History Table -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">📋 Movement History</span>
+        <span class="text-sm text-muted">{{ movements | length }} record(s)</span>
+      </div>
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Type</th>
+              <th>Qty</th>
+              <th>Reason</th>
+              <th>Date / Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in movements %}
+            <tr>
+              <td>
+                <div class="font-medium">{{ m.product_name }}</div>
+                <div class="text-xs text-muted">{{ m.sku }}</div>
+              </td>
+              <td>
+                <span class="badge badge-{{ 'in' if m.movement_type == 'IN' else 'out' }}">
+                  {{ '↑ IN' if m.movement_type == 'IN' else '↓ OUT' }}
+                </span>
+              </td>
+              <td class="font-medium">{{ m.quantity }}</td>
+              <td class="text-muted text-sm">{{ m.reason or '—' }}</td>
+              <td class="text-xs text-muted">
+                {{ m.created_at.strftime('%Y-%m-%d %H:%M') if m.created_at else '—' }}
+              </td>
+            </tr>
+            {% else %}
+            <tr class="empty-table-row">
+              <td colspan="5">
+                <div class="empty-state">
+                  <div class="empty-state-icon">🔄</div>
+                  <p>No movements found. Adjust filters or record a movement.</p>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function updateTypeStyle(radio) {
+  // Highlight selected radio label
+  document.querySelectorAll('[name="movement_type"]').forEach(function(r) {
+    var label = r.closest('label');
+    label.style.borderColor = 'var(--border)';
+    label.style.background  = '#f8fafc';
+  });
+  var sel = radio.closest('label');
+  sel.style.background  = radio.value === 'IN'
+    ? 'var(--success-light)' : 'var(--danger-light)';
+  sel.style.borderColor = radio.value === 'IN'
+    ? 'var(--success)' : 'var(--danger)';
+}
+</script>
+{% endblock %}

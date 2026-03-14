@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}Reports – Inventory Manager{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Reports &amp; Analytics</h1>
+    <p class="page-subtitle">Stock levels by category, movement statistics, and top products</p>
+  </div>
+</div>
+
+<!-- ── 1. Category Stock Report (from stored procedure) ─────── -->
+<div class="card" style="margin-bottom: 24px;">
+  <div class="card-header">
+    <span class="card-title">📊 Stock Report by Category</span>
+    <span class="text-sm text-muted">Source: <code>get_stock_report()</code> stored procedure</span>
+  </div>
+
+  {% if stock_report %}
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th>Products</th>
+            <th>Total Units</th>
+            <th>Inventory Value</th>
+            <th>Avg Price</th>
+            <th>Low Stock</th>
+            <th>Out of Stock</th>
+            <th>Health</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% set grand_total_value = namespace(v=0) %}
+          {% set grand_total_units = namespace(v=0) %}
+          {% for row in stock_report %}
+          {% set _ = grand_total_value.__setattr__('v', grand_total_value.v + (row.total_value | float)) %}
+          {% set _ = grand_total_units.__setattr__('v', grand_total_units.v + (row.total_stock | int)) %}
+          {% set problem_count = (row.low_stock_count | int) + (row.out_of_stock | int) %}
+          {% set health_pct = ((row.total_products - problem_count) / row.total_products * 100) | int if row.total_products > 0 else 100 %}
+          <tr>
+            <td class="font-medium">{{ row.category }}</td>
+            <td>{{ row.total_products }}</td>
+            <td class="report-value">{{ row.total_stock | int }}</td>
+            <td class="report-value text-success">{{ row.total_value | currency }}</td>
+            <td class="text-muted">{{ row.avg_price | currency }}</td>
+            <td>
+              {% if row.low_stock_count > 0 %}
+                <span class="badge badge-warning">{{ row.low_stock_count }}</span>
+              {% else %}
+                <span class="text-muted">—</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if row.out_of_stock > 0 %}
+                <span class="badge badge-danger">{{ row.out_of_stock }}</span>
+              {% else %}
+                <span class="text-muted">—</span>
+              {% endif %}
+            </td>
+            <td style="min-width: 100px;">
+              <div class="text-xs text-muted">{{ health_pct }}%</div>
+              <div class="progress-bar">
+                <div class="progress-fill"
+                     style="width:{{ health_pct }}%;
+                            background: {% if health_pct >= 80 %}var(--success){% elif health_pct >= 50 %}var(--warning){% else %}var(--danger){% endif %}">
+                </div>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot style="background:#f8fafc; font-weight:700;">
+          <tr>
+            <td><strong>Totals</strong></td>
+            <td>{{ stock_report | sum(attribute='total_products') }}</td>
+            <td>{{ stock_report | sum(attribute='total_stock') | int }}</td>
+            <td class="text-success">
+              ${{ "{:,.2f}".format(stock_report | sum(attribute='total_value') | float) }}
+            </td>
+            <td colspan="4"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">📊</div>
+      <p>No data available. Add products to see the report.</p>
+    </div>
+  {% endif %}
+</div>
+
+<!-- ── 2. Movement Statistics (last 30 days) ────────────────── -->
+<div class="grid-2">
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">📅 Daily Movements (Last 30 Days)</span>
+      <span class="text-sm text-muted">{{ movement_stats | length }} active day(s)</span>
+    </div>
+
+    {% if movement_stats %}
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>IN</th>
+              <th>OUT</th>
+              <th>Events</th>
+              <th>Net</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in movement_stats %}
+            {% set net = (s.total_in | int) - (s.total_out | int) %}
+            <tr>
+              <td class="font-medium">
+                {{ s.date.strftime('%b %d, %Y') if s.date else '—' }}
+              </td>
+              <td><span class="text-success font-medium">+{{ s.total_in | int }}</span></td>
+              <td><span class="text-danger font-medium">-{{ s.total_out | int }}</span></td>
+              <td class="text-muted">{{ s.num_movements }}</td>
+              <td>
+                <span class="font-medium {% if net >= 0 %}text-success{% else %}text-danger{% endif %}">
+                  {{ '+' if net >= 0 else '' }}{{ net }}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot style="background:#f8fafc; font-weight:700;">
+            <tr>
+              <td>30-day Total</td>
+              <td class="text-success">+{{ movement_stats | sum(attribute='total_in') | int }}</td>
+              <td class="text-danger">-{{ movement_stats | sum(attribute='total_out') | int }}</td>
+              <td>{{ movement_stats | sum(attribute='num_movements') }}</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <div class="empty-state-icon">📅</div>
+        <p>No movements in the last 30 days.</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- ── 3. Top Moving Products ──────────────── -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">🏆 Top Moving Products</span>
+      <span class="text-sm text-muted">By total units moved</span>
+    </div>
+
+    {% if top_products %}
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Product</th>
+              <th>Category</th>
+              <th>IN</th>
+              <th>OUT</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in top_products %}
+            <tr>
+              <td>
+                {% if loop.index == 1 %}<span style="font-size:1.1rem">🥇</span>
+                {% elif loop.index == 2 %}<span style="font-size:1.1rem">🥈</span>
+                {% elif loop.index == 3 %}<span style="font-size:1.1rem">🥉</span>
+                {% else %}<span class="text-muted">{{ loop.index }}</span>
+                {% endif %}
+              </td>
+              <td>
+                <div class="font-medium">{{ p.name }}</div>
+                <div class="text-xs text-muted">{{ p.sku }}</div>
+              </td>
+              <td class="text-muted text-sm">{{ p.category or '—' }}</td>
+              <td class="text-success font-medium">+{{ p.total_in | int }}</td>
+              <td class="text-danger font-medium">-{{ p.total_out | int }}</td>
+              <td class="font-bold">{{ (p.total_in | int) + (p.total_out | int) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <div class="empty-state-icon">🏆</div>
+        <p>No movement data available yet.</p>
+      </div>
+    {% endif %}
+  </div>
+
+</div>
+{% endblock %}
